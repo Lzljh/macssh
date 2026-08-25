@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacSSH</title>
+<link rel="stylesheet" href="/vendor/xterm.min.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="toolbar">
+  <button id="btnNewSession" class="tb-btn primary">新建会话</button>
+  <div class="quick-connect">
+    <input id="quickInput" placeholder="快速连接 user@host:port">
+    <button id="btnQuick" class="tb-btn">连接</button>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnSftp" class="tb-btn ghost" title="文件传输面板（需已连接 SSH）">文件传输</button>
+  <button id="btnSplit" class="tb-btn ghost" title="分屏显示所有已打开终端，⌘+/⌘- 调整字体">分屏</button>
+  <button id="btnK8s" class="tb-btn ghost" title="打开当前已连接服务器的 Kubernetes 集群面板">K8s 集群</button>
+  <button id="btnToggleSidebar" class="tb-btn ghost" title="显示/隐藏会话管理器">会话</button>
+</div>
+
+<div id="tabstrip">
+  <div id="tabs"></div>
+  <button id="btnAddTab" title="新建会话">+</button>
+</div>
+
+<div id="main">
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <span>会话管理器</span>
+      <input id="searchBox" placeholder="搜索...">
+    </div>
+    <ul id="sessionList"></ul>
+    <div class="sidebar-footer">
+      <button id="btnSbNew">新建</button>
+      <button id="btnSbEdit">属性</button>
+      <button id="btnSbDelete">删除</button>
+    </div>
+  </aside>
+
+  <section id="termArea">
+    <div id="panes"></div>
+    <div id="noTabs" class="welcome">
+      <h1>MacSSH</h1>
+      <p class="tagline">SSH 终端 · SFTP 文件传输 · 串口调试 · VNC / RDP 远程桌面</p>
+      <p class="hint">双击左侧会话连接，或点击上方「新建会话」<br>支持快速连接 user@host:port</p>
+      <div class="wall-dots" title="切换壁纸">
+        <button data-wall="0" class="on"></button>
+        <button data-wall="1"></button>
+        <button data-wall="2"></button>
+      </div>
+    </div>
+  </section>
+
+  <aside id="sftpDrawer" class="hidden">
+    <div class="sftp-head">
+      <span>文件传输</span>
+      <button id="btnSftpClose">x</button>
+    </div>
+    <div class="sftp-cols">
+      <section class="sftp-col">
+        <div class="sftp-bar">
+          <button class="mini-btn" id="localUp" title="上级目录">↑</button>
+          <input id="localPath" spellcheck="false">
+          <button class="mini-btn" id="localRefresh" title="刷新">&#10227;</button>
+        </div>
+        <ul class="files" id="localFiles"></ul>
+        <div class="sftp-foot"><span>本机文件</span></div>
+      </section>
+      <div class="sftp-mid">
+        <button id="btnUpload" class="tb-btn primary" title="上传选中的本地文件到远程当前目录">上传 →</button>
+        <button id="btnDownload" class="tb-btn" title="下载选中的远程文件到本机">← 下载</button>
+      </div>
+      <section class="sftp-col">
+        <div class="sftp-bar">
+          <button class="mini-btn" id="remoteUp" title="上级目录">↑</button>
+          <input id="remotePath" spellcheck="false" value="/">
+          <button class="mini-btn" id="remoteRefresh" title="刷新">&#10227;</button>
+        </div>
+        <ul class="files" id="remoteFiles"></ul>
+        <div class="sftp-foot">
+          <span>远程文件</span>
+          <button id="btnMkRemoteDir">新建</button>
+          <button id="btnRenameRemote">改名</button>
+          <button id="btnDelRemote" class="danger">删除</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<div id="statusbar">
+  <span id="statusDot" class="dot off"></span>
+  <span id="statusText">未连接</span>
+  <div class="spacer"></div>
+  <span id="statusProto">SSH-2.0 / SERIAL / UTF-8</span>
+  <span id="ver"></span>
+</div>
+
+<div id="dialogMask" class="hidden">
+  <form id="sessionDialog" class="card">
+    <h3 id="dlgTitle">新建会话</h3>
+
+    <label>协议类型
+      <select id="f_protocol">
+        <option value="ssh">SSH</option>
+        <option value="serial">串口 Serial</option>
+        <option value="vnc">VNC 远程桌面</option>
+        <option value="rdp">RDP 远程桌面 (Windows)</option>
+      </select>
+    </label>
+
+    <label>名称
+      <input id="f_name" placeholder="例如 公司服务器 / 开发板串口">
+    </label>
+
+    <div id="sshFields">
+      <div class="row">
+        <label class="grow">主机
+          <input id="f_host" placeholder="192.168.1.10 或域名">
+        </label>
+        <label style="width:90px">端口
+          <input id="f_port" type="number" min="1" max="65535" value="22">
+        </label>
+      </div>
+      <label>用户名
+        <input id="f_username" placeholder="root">
+      </label>
+      <label>认证方式
+        <select id="f_authMethod">
+          <option value="password">密码</option>
+          <option value="key">私钥文件</option>
+          <option value="agent">SSH Agent / 默认密钥</option>
+        </select>
+      </label>
+      <label id="fldPassword">密码
+        <input id="f_password" type="password">
+      </label>
+      <label id="fldKey" class="hidden">私钥路径（本机）
+        <input id="f_keyPath" placeholder="~/.ssh/id_ed25519">
+      </label>
+      <label id="fldPassphrase" class="hidden">私钥口令（可选）
+        <input id="f_passphrase" type="password">
+      </label>
+      <label class="checkline" id="fldRemember">
+        <input type="checkbox" id="f_remember" checked> 记住密码（保存在本机）
+      </label>
+    </div>
+
+    <div id="serialFields" class="hidden">
+      <div class="row">
+        <label class="grow">串口设备
+          <select id="f_serialPort"><option value="">-- 点击右侧刷新 --</option></select>
+        </label>
+        <button type="button" id="btnScanPorts" style="align-self:flex-end;margin-bottom:12px" class="tb-btn">刷新</button>
+      </div>
+      <div class="row">
+        <label class="grow">波特率
+          <select id="f_baud">
+            <option>9600</option><option>19200</option><option>38400</option>
+            <option>57600</option><option selected>115200</option>
+            <option>230400</option><option>460800</option><option>921600</option>
+          </select>
+        </label>
+        <label>数据位
+          <select id="f_dataBits"><option>7</option><option selected>8</option></select>
+        </label>
+        <label>校验
+          <select id="f_parity">
+            <option value="N" selected>无</option><option value="E">偶</option>
+            <option value="O">奇</option><option value="M">1</option><option value="S">0</option>
+          </select>
+        </label>
+        <label>停止位
+          <select id="f_stopBits"><option value="1" selected>1</option><option value="15">1.5</option><option value="2">2</option></select>
+        </label>
+      </div>
+      <p class="tip">提示：串口设备位于 /dev/cu.*，插入 USB 转串口后点击刷新。</p>
+    </div>
+
+    <div id="vncFields" class="hidden">
+      <div class="row">
+        <label class="grow">主机
+          <input id="f_vncHost" placeholder="192.168.1.50">
+        </label>
+        <label style="width:100px">端口
+          <input id="f_vncPort" type="number" min="1" max="65535" value="5900">
+        </label>
+      </div>
+      <label>VNC 密码（可选）
+        <input id="f_vncPassword" type="password">
+      </label>
+      <p class="tip">提示：macOS 需在 系统设置 → 通用 → 共享 打开「屏幕共享」；Linux 可运行 x11vnc / tigervnc。</p>
+    </div>
+
+    <div id="rdpFields" class="hidden">
+      <div class="row">
+        <label class="grow">主机
+          <input id="f_rdpHost" placeholder="192.168.1.60">
+        </label>
+        <label style="width:100px">端口
+          <input id="f_rdpPort" type="number" min="1" max="65535" value="3389">
+        </label>
+      </div>
+      <label>用户名
+        <input id="f_rdpUsername" placeholder="Administrator">
+      </label>
+      <p class="tip">提示：RDP 通过本机「Windows App」客户端拉起，未安装时会提示安装命令。</p>
+    </div>
+
+    <p id="dlgError" class="error hidden"></p>
+    <div class="btnrow">
+      <button type="button" id="btnDlgCancel" class="tb-btn">取消</button>
+      <button type="submit" id="btnDlgOk" class="tb-btn primary">确定</button>
+    </div>
+  </form>
+</div>
+
+<div id="miniMask" class="hidden">
+  <form id="miniModal" class="card small">
+    <p id="miniMsg"></p>
+    <input id="miniInput" spellcheck="false" class="hidden">
+    <div class="btnrow">
+      <button type="button" id="miniCancel" class="tb-btn">取消</button>
+      <button type="submit" id="miniOkBtn" class="tb-btn primary">确定</button>
+    </div>
+  </form>
+</div>
+
+<div id="k8sMask" class="hidden">
+  <div class="k8s-modal">
+    <div class="k8s-modal-head">
+      <span id="k8sModalTitle"></span>
+      <div id="k8sModalTabs" class="k8s-modal-tabs">
+        <button data-ktab="describe" class="on">详情</button>
+        <button data-ktab="yaml">YAML</button>
+        <button data-ktab="containers" class="hidden">容器</button>
+      </div>
+      <button id="k8sModalClose">×</button>
+    </div>
+    <div id="k8sModalBody"></div>
+    <div class="k8s-modal-foot" id="k8sModalFoot">
+      <button id="k8sBtnDelete" class="danger-text">删除资源</button>
+      <button id="k8sBtnEdit" class="tb-btn primary small">编辑 YAML 并应用</button>
+    </div>
+  </div>
+</div>
+
+<div id="createMask" class="hidden">
+  <form id="createForm" class="card wide">
+    <h3>创建资源（kubectl apply）</h3>
+    <textarea id="createYaml" spellcheck="false" rows="18"></textarea>
+    <p class="tip">支持一次粘贴多段 YAML（--- 分隔），等同于 kubectl apply -f -。</p>
+    <div class="btnrow">
+      <button type="button" id="btnCreateCancel" class="tb-btn">取消</button>
+      <button type="submit" id="btnCreateOk" class="tb-btn primary">应用</button>
+    </div>
+  </form>
+</div>
+
+<div id="ctxMenu" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script src="/vendor/xterm.min.js"></script>
+<script src="/vendor/xterm-addon-fit.min.js"></script>
+<script type="module">
+  import RFB from '/vendor/novnc/core/rfb.js';
+  window.RFB = RFB;
+</script>
+<script src="/app.js"></script>
+<script src="/app-k8s.js"></script>
+</body>
+</html>

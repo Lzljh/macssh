@@ -1,0 +1,8 @@
+build/
+dist/
+dist-win/
+*.dmg
+*.zip
+*.exe
+.DS_Store
+nohup.out
